@@ -59,7 +59,12 @@ def signup(request):
 
 @login_required(login_url='login')
 @require_http_methods(['GET', 'POST'])
-def profile(request):
+def profile(request, username=None):
+    if username:
+        user = get_object_or_404(User, username=username)
+        profile_obj = get_object_or_404(Profile, user=user)
+        return render(request, 'core/profile.html', {'profile_obj': profile_obj, 'viewed_user': user})
+
     profile_obj = get_object_or_404(Profile, user=request.user)
 
     if request.method == 'POST':

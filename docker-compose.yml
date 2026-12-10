@@ -16,6 +16,74 @@ services:
       timeout: 5s
       retries: 5
 
+  redis:
+    image: redis:7-alpine
+    volumes:
+      - redis_data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  celery:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    env_file:
+      - .env.docker
+    command: celery -A application worker -l info
+    volumes:
+      - .:/app
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - default
+
+  celerybeat:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    env_file:
+      - .env.docker
+    command: celery -A application beat -l info --scheduler django_celery_beat.schedulers:DatabaseScheduler
+    volumes:
+      - .:/app
+    depends_on:
+      redis:
+        condition: service_healthy
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - default
+
+  centrifugo:
+    image: centrifugo/centrifugo:latest
+    ports:
+      - "127.0.0.1:8001:8000"
+    environment:
+      CENTRIFUGO_SECRET: "centrifugo_secret_key"
+      CENTRIFUGO_API_KEY: "centrifugo_api_key"
+      CENTRIFUGO_TOKEN_HMAC_SECRET_KEY: "token_secret_key"
+    volumes:
+      - ./centrifugo_config.json:/etc/centrifugo/config.json
+    restart: unless-stopped
+    networks:
+      - default
+
+  maildev:
+    image: maildev/maildev:latest
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:1080:1080"
+    restart: unless-stopped
+    networks:
+      - default
+
   web:
     build:
       context: .
@@ -27,14 +95,14 @@ services:
     env_file:
       - .env.docker
 
-    command: python manage.py runserver 0.0.0.0:8000
-
     volumes:
       - .:/app
       - media_volume:/app/media
 
     depends_on:
       db:
+        condition: service_healthy
+      redis:
         condition: service_healthy
 
     security_opt:
@@ -54,3 +122,4 @@ services:
 volumes:
   media_volume:
   postgres_data:
+  redis_data:

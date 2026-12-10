@@ -1,0 +1,13 @@
+<div class="aside-tags">
+    <h1>Popular Tags</h1>
+    {% for tag in tags %}
+        <div class="aside-tags-row">
+            <a href="{% url 'tag' tag.name %}">
+                <span class="badge theme-primary">{{ tag.name }}</span>
+            </a>
+            <span class="badge badge-subtle">{{ tag.count }}</span>
+        </div>
+    {% empty %}
+        <p>Нет популярных тегов</p>
+    {% endfor %}
+</div>

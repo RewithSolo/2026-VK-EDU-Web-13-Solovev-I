@@ -113,8 +113,15 @@
 {% endblock %}
 
 {% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/centrifuge@5.3.0/dist/centrifuge.min.js"></script>
 <script>
 $(document).ready(function() {
+    const questionId = {{ question.id }};
+    const channelName = `question_${questionId}`;
+
+    // Initialize Centrifugo connection
+    initializeCentrifugo(channelName);
+
     // Vote buttons
     $('.vote-btn').click(function(e) {
         e.preventDefault();
@@ -205,6 +212,99 @@ function getCookie(name) {
         }
     }
     return cookieValue;
+}
+
+function initializeCentrifugo(channelName) {
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const host = window.location.hostname;
+    const port = 8001;
+    const wsUrl = `${protocol}//${host}:${port}/connection/websocket`;
+
+    const client = new Centrifuge(wsUrl, {
+        token: 'test_token'
+    });
+
+    client.on('connected', function() {
+        console.log('Connected to Centrifugo');
+    });
+
+    client.on('disconnected', function(ctx) {
+        console.log('Disconnected from Centrifugo:', ctx);
+    });
+
+    const sub = client.newSubscription(channelName);
+
+    sub.on('subscribed', function() {
+        console.log('Subscribed to channel:', channelName);
+    });
+
+    sub.on('publication', function(ctx) {
+        console.log('Received new answer:', ctx.data);
+        handleNewAnswer(ctx.data);
+    });
+
+    sub.on('error', function(ctx) {
+        console.error('Subscription error:', ctx);
+    });
+
+    sub.subscribe();
+    client.connect();
+}
+
+function handleNewAnswer(answerData) {
+    const questionId = {{ question.id }};
+    const currentPage = new URLSearchParams(window.location.search).get('page') || 1;
+
+    if (currentPage === '1' || !currentPage) {
+        const answersContainer = document.querySelector('[id^="answer-"]')?.parentElement;
+        if (!answersContainer) {
+            location.reload();
+            return;
+        }
+
+        const hasAnswers = document.querySelectorAll('[id^="answer-"]').length > 0;
+        if (!hasAnswers) {
+            location.reload();
+            return;
+        }
+
+        // Add new answer to the beginning
+        const answerHtml = createAnswerHtml(answerData);
+        const firstAnswer = document.querySelector('[id^="answer-"]');
+        if (firstAnswer) {
+            firstAnswer.insertAdjacentHTML('beforebegin', answerHtml);
+        }
+    } else {
+        alert(`Новый ответ от ${answerData.author}! Перейти на первую страницу, чтобы увидеть его?`);
+    }
+}
+
+function createAnswerHtml(answerData) {
+    return `
+    <div class="card" id="answer-${answerData.answer_id}">
+        <div class="card-body">
+            <div class="card-body-left">
+                <img src="{% static 'img/icon.jpg' %}" height="100px" width="100px" alt="Avatar">
+                <div class="align-items-center border rounded px-2 py-1 bg-light" style="display: flex; gap: 10px;">
+                    <span class="me-2 fw-bold answer-rating">${answerData.rating}</span>
+                    <button type="button" class="btn btn-sm vote-btn" data-vote="up" data-answer-id="${answerData.answer_id}" data-type="answer"
+                        style="background-color: aliceblue; width: 20px; height:20px;">
+                        <img src="{% static 'img/up-arrow.png' %}" height="15px" width="15px">
+                    </button>
+                    <button type="button" class="btn btn-sm vote-btn" data-vote="down" data-answer-id="${answerData.answer_id}" data-type="answer"
+                        style="background-color: aliceblue; width: 20px; height:20px;">
+                        <img src="{% static 'img/down-arrow.png' %}" height="15px" width="15px">
+                    </button>
+                </div>
+            </div>
+            <div class="card-body-right">
+                <h6 class="mt-0 mb-2">${answerData.author}</h6>
+                <p class="card-text fg-2">${answerData.text}</p>
+                <small class="text-muted">${new Date(answerData.created_at).toLocaleString('ru-RU')}</small>
+            </div>
+        </div>
+    </div>
+    `;
 }
 </script>
 {% endblock %}

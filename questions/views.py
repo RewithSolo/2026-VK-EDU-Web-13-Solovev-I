@@ -2,10 +2,15 @@ from django.shortcuts import render, get_object_or_404, redirect
 from django.http import Http404, JsonResponse
 from django.contrib.auth.decorators import login_required
 from django.views.decorators.http import require_http_methods, require_POST
-from django.db.models import F
+from django.db.models import F, Count, Q
+from django.core.cache import cache
+from django.utils import timezone
+from django.db.models import functions as db_functions
+from datetime import timedelta
 from core.utils import paginate
-from .models import Question, Tag, Answer, QuestionLike, AnswerLike
+from .models import Question, Tag, Answer, QuestionLike, AnswerLike, User
 from .forms import QuestionForm, AnswerForm
+from .tasks import send_new_answer_notification, notify_centrifugo_new_answer
 
 
 def index(request):
@@ -60,6 +65,8 @@ def answer(request, question_id):
     form = AnswerForm(request.POST)
     if form.is_valid():
         answer_obj = form.save(author=request.user, question=question)
+        send_new_answer_notification.delay(question_id, answer_obj.id)
+        notify_centrifugo_new_answer.delay(question_id, answer_obj.id)
         return redirect(f'/questions/{question_id}/#answer-{answer_obj.id}')
 
     return redirect('question', question_id=question_id)
@@ -158,3 +165,23 @@ def mark_correct(request, answer_id):
     answer_obj.save(update_fields=['is_correct'])
 
     return JsonResponse({'is_correct': answer_obj.is_correct})
+
+
+def search(request):
+    from django.contrib.postgres.search import SearchVector, SearchQuery, SearchRank
+
+    query = request.GET.get('q', '').strip()
+
+    if not query or len(query) < 2:
+        return JsonResponse({'results': []})
+
+    search_query = SearchQuery(query)
+    search_vector = SearchVector('title', weight='A') + SearchVector('text', weight='B')
+
+    questions = Question.objects.annotate(
+        search=search_vector,
+        rank=SearchRank(search_vector, search_query)
+    ).filter(search=search_query).order_by('-rank').values('id', 'title')[:10]
+
+    results = list(questions)
+    return JsonResponse({'results': results})

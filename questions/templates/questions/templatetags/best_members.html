@@ -1,0 +1,12 @@
+<div class="aside-members">
+    <h1>Best Members</h1>
+    <div class="aside-members-list">
+        {% for member in members %}
+            <a href="{% url 'profile' member.username %}">
+                <h3>{{ member.username }} ({{ member.rating }})</h3>
+            </a>
+        {% empty %}
+            <p>Нет лучших членов</p>
+        {% endfor %}
+    </div>
+</div>
