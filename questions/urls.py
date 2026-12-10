@@ -11,4 +11,5 @@ urlpatterns = [
     path('api/questions/<int:question_id>/vote/', views.vote_question, name='vote_question'),
     path('api/answers/<int:answer_id>/vote/', views.vote_answer, name='vote_answer'),
     path('api/answers/<int:answer_id>/correct/', views.mark_correct, name='mark_correct'),
+    path('api/search/', views.search, name='search'),
 ]
